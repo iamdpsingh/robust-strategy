@@ -1,6 +1,6 @@
 # Proposed contracts - Robust Strategy
 
-Status: DRAFT, no executable SDK/API/schema adopted yet. Runtime implementation is NOT STARTED.
+Status: full product contract direction retained; the supported local v1 subset is adopted and documented in RUNTIME.md. Unsupported planned capabilities remain tracked gaps.
 
 Inputs: Point-in-time universes/features, immutable train/validation/untouched evaluation snapshots; falsifiable hypothesis/specification; signal/decision/execution lags; position sizing and risk constraints; costs/fees/financing; explicit search space, seeds and complete trial registry.
 

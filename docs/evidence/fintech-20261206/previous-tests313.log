@@ -1,0 +1,24 @@
+.......................................................................  [100%]
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.12-final-0 _______________
+
+Name                                  Stmts   Miss  Cover   Missing
+-------------------------------------------------------------------
+src/robust_strategy/__init__.py           1      0   100%
+src/robust_strategy/__main__.py           2      2     0%   1-3
+src/robust_strategy/boundary.py         184     10    95%   33-34, 47, 55-57, 79, 81, 181, 288
+src/robust_strategy/engine.py           168      6    96%   85, 128, 138, 156, 178, 207
+src/robust_strategy/verification.py      20      0   100%
+src/robust_strategy/workspace.py        332     16    95%   67, 97, 100, 125, 213, 237, 241, 255, 259, 262, 277, 307, 321, 505, 507, 527
+-------------------------------------------------------------------
+TOTAL                                   707     34    95%
+Coverage JSON written to file .local/fintech-coverage313.json
+Required test coverage of 90% reached. Total coverage: 95.19%
+71 passed in 2.04s
+Using CPython 3.12.12 interpreter at: /opt/homebrew/opt/python@3.12/bin/python3.12
+Removed virtual environment at: /Volumes/Work/Data Engineer Projects/YANTRIKA/.verification/fintech-final-20261206/QSP-03-py313
+Creating virtual environment at: /Volumes/Work/Data Engineer Projects/YANTRIKA/.verification/fintech-final-20261206/QSP-03-py313
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 49 packages in 289ms
