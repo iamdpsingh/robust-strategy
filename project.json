@@ -29,7 +29,9 @@
   "first_task": "Write one falsifiable baseline strategy specification and an independent signal/accounting oracle, then create causal fixtures that fail on seeded leakage and cost errors.",
   "remote_url": "https://github.com/iamdpsingh/robust-strategy",
   "local_path": "/Volumes/Work/Data Engineer Projects/YANTRIKA/robust-strategy",
-  "implementation_status": "NOT_STARTED",
+  "implementation_status": "IN_PROGRESS",
   "integration_status": "PLANNED",
-  "plan": "docs/planning/standalone-quant-projects.md#qsp-03"
+  "plan": "docs/planning/standalone-quant-projects.md#qsp-03",
+  "component_id": 94,
+  "runtime_milestone": "OFFLINE_DOMAIN_AND_WORKSPACE"
 }

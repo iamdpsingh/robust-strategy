@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "fast": {
+          "maximum": 100,
+          "minimum": 2,
+          "title": "Fast",
+          "type": "integer"
+        },
+        "slow": {
+          "maximum": 252,
+          "minimum": 3,
+          "title": "Slow",
+          "type": "integer"
+        },
+        "threshold": {
+          "default": "0",
+          "ge": 0,
+          "le": "0.2",
+          "title": "Threshold",
+          "type": "string"
+        },
+        "mode": {
+          "default": "trend",
+          "enum": [
+            "trend",
+            "mean_revert"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "fast",
+        "slow"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "train_fraction": {
+      "default": "0.5",
+      "ge": "0.3",
+      "le": "0.7",
+      "title": "Train Fraction",
+      "type": "string"
+    },
+    "validation_fraction": {
+      "default": "0.25",
+      "ge": "0.15",
+      "le": "0.4",
+      "title": "Validation Fraction",
+      "type": "string"
+    },
+    "cost_bps": {
+      "ge": 0,
+      "le": 100,
+      "title": "Cost Bps",
+      "type": "string"
+    },
+    "min_validation_net_return": {
+      "default": "0",
+      "title": "Min Validation Net Return",
+      "type": "string"
+    },
+    "min_holdout_net_return": {
+      "default": "0",
+      "title": "Min Holdout Net Return",
+      "type": "string"
+    },
+    "max_drawdown": {
+      "default": "0.2",
+      "ge": 0,
+      "gt": 0,
+      "le": 1,
+      "lt": 1,
+      "title": "Max Drawdown",
+      "type": "string"
+    },
+    "minimum_turnover_events": {
+      "default": 1,
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Minimum Turnover Events",
+      "type": "integer"
+    },
+    "periods_per_year": {
+      "default": 252,
+      "maximum": 8784,
+      "minimum": 1,
+      "title": "Periods Per Year",
+      "type": "integer"
+    },
+    "embargo_periods": {
+      "default": 1,
+      "maximum": 30,
+      "minimum": 1,
+      "title": "Embargo Periods",
+      "type": "integer"
+    },
+    "bootstrap_paths": {
+      "default": 200,
+      "maximum": 1000,
+      "minimum": 100,
+      "title": "Bootstrap Paths",
+      "type": "integer"
+    },
+    "bootstrap_block_length": {
+      "default": 5,
+      "maximum": 30,
+      "minimum": 1,
+      "title": "Bootstrap Block Length",
+      "type": "integer"
+    },
+    "seed": {
+      "default": 7,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "candidates",
+    "cost_bps"
+  ],
+  "title": "Options",
+  "type": "object"
+}
