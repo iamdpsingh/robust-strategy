@@ -30,8 +30,10 @@ from .boundary import (
     execute,
     read_json,
     serial,
+    utc,
 )
 from .engine import PROJECT_ID
+from .lifecycle import GENESIS, Reviewer, require_passing, verified_review
 
 SCHEMA = """
 CREATE TABLE runs (
@@ -58,9 +60,12 @@ ZERO = "0" * 64
 class WorkspacePolicy(Model):
     schema_version: Literal["fintech-workspace-policy-v1"]
     core_policy: Policy
-    permissions: list[Literal["run", "read", "export", "backup", "restore", "purge"]]
+    permissions: list[
+        Literal["run", "read", "export", "backup", "restore", "purge", "strategy_transition"]
+    ]
     retention_days: Annotated[int, Field(ge=1, le=3650)]
     rights_basis: Literal["project_owned_synthetic", "operator_verified_research_storage"]
+    reviewer: Reviewer | None = None
     max_storage_bytes: Annotated[int, Field(ge=1_000_000, le=1_000_000_000)] = 64_000_000
 
 
@@ -134,6 +139,11 @@ class Workspace:
             raise ValueError("Invalid workspace audit key")
         policy_raw = read_json(str(self.root / "policy.json"))
         self.policy = WorkspacePolicy.model_validate(policy_raw)
+        if (
+            self.policy.reviewer is not None
+            and self.policy.reviewer.principal == self.policy.core_policy.principal
+        ):
+            raise ValueError("Independent reviewer required")
         self.policy_raw = policy_raw
         self.policy_sha256 = digest(policy_raw)
         identity = read_json(str(self.root / "identity.json"))
@@ -158,6 +168,13 @@ class Workspace:
             set(validated.permissions)
         ):
             raise ValueError("Explicit unique workspace permissions required")
+        if (
+            validated.reviewer is not None
+            and validated.reviewer.principal == validated.core_policy.principal
+        ):
+            raise ValueError("Independent reviewer required")
+        if "strategy_transition" in validated.permissions and validated.reviewer is None:
+            raise ValueError("Strategy transitions require a pinned reviewer")
         clock = clock or (lambda: datetime.now(UTC))
         created = stamp(clock())
         target.mkdir(parents=True, mode=0o700)
@@ -300,6 +317,9 @@ class Workspace:
                 if event.get("holdout_sha256") in claims:
                     raise ValueError("Duplicate holdout admission")
                 claims.add(event["holdout_sha256"])
+            elif kind == "STRATEGY_TRANSITION":
+                if self.policy.reviewer is None:
+                    raise ValueError("Strategy transitions require a reviewer")
             elif kind != "RESTORED":
                 raise ValueError("Unknown audit operation")
             previous = row["event_hmac"]
@@ -319,6 +339,8 @@ class Workspace:
                 raise ValueError("Purged record retained result data")
         if observed != set(expected):
             raise ValueError("Signed run receipts are missing from state")
+        if self.policy.reviewer is not None:
+            self._strategy_history(db)
         return {
             "sequence": sequence,
             "head_hmac": previous,
@@ -446,6 +468,112 @@ class Workspace:
             if row is None or row["status"] != "ACTIVE" or row["expires_at"] <= now:
                 raise ValueError("No eligible stored result")
             return json.loads(row["result_json"])
+
+    def _strategy_history(self, db):
+        previous = GENESIS
+        active = None
+        promoted = set()
+        for row in db.execute("SELECT event_json FROM audit ORDER BY sequence"):
+            event = json.loads(row["event_json"])
+            if event["action"] != "STRATEGY_TRANSITION":
+                continue
+            raw = event["review"]
+            review = verified_review(raw, self.policy.reviewer, self.identity_sha256)
+            posted = utc(event["at"])
+            if (
+                review.previous_review_sha256 != previous
+                or not review.issued_at <= posted < review.expires_at
+            ):
+                raise ValueError("Strategy review history integrity failed")
+            target = (review.operation_key, review.stored_result_sha256)
+            if review.action == "PROMOTE":
+                promoted.add(target)
+            elif review.operation_key is not None and target not in promoted:
+                raise ValueError("Rollback target was never promoted")
+            previous = digest(raw)
+            active = review if review.operation_key else None
+        return previous, active, promoted
+
+    def _candidate_row(self, db, principal, review, now):
+        row = db.execute(
+            "SELECT * FROM runs WHERE operation_key=? AND principal=?",
+            (review.operation_key, principal),
+        ).fetchone()
+        if row is None or row["status"] != "ACTIVE" or utc(row["expires_at"]) <= now:
+            return None
+        if (
+            row["result_sha256"] != review.stored_result_sha256
+            or utc(row["created_at"]) > review.issued_at
+        ):
+            raise ValueError("Stored run does not match the approved result")
+        require_passing(json.loads(row["result_json"]))
+        return row
+
+    def strategy_status(self, principal):
+        self.authorize(principal, "read")
+        now = utc(stamp(self.clock()))
+        with self.connect() as db:
+            self.verify_store(db)
+            previous, active, _ = self._strategy_history(db)
+            current = None
+            if (
+                active is not None
+                and now < active.expires_at
+                and self._candidate_row(db, principal, active, now)
+            ):
+                current = {
+                    "operation_key": active.operation_key,
+                    "stored_result_sha256": active.stored_result_sha256,
+                    "reviewer": active.reviewer,
+                    "review_expires_at": serial(active.expires_at),
+                }
+            return {
+                "workspace_identity_sha256": self.identity_sha256,
+                "previous_review_sha256": previous,
+                "active": current,
+                "scope": "paper_research",
+            }
+
+    def strategy_apply(self, principal, raw):
+        self.authorize(principal, "strategy_transition")
+        now = utc(stamp(self.clock()))
+        review = verified_review(raw, self.policy.reviewer, self.identity_sha256)
+        if not review.issued_at <= now < review.expires_at:
+            raise ValueError("Strategy review is stale or future")
+        with self.connect(write=True) as db:
+            self.verify_store(db)
+            previous, active, promoted = self._strategy_history(db)
+            if review.previous_review_sha256 != previous:
+                raise ValueError("Stale or previously consumed strategy review")
+            target = (review.operation_key, review.stored_result_sha256)
+            if review.action == "ROLLBACK" and (
+                active is None or review.operation_key is not None and target not in promoted
+            ):
+                raise ValueError(
+                    "Rollback requires an active review and a prior target or deactivation"
+                )
+            if active is not None and target == (active.operation_key, active.stored_result_sha256):
+                raise ValueError("Strategy target is already selected")
+            if (
+                review.operation_key is not None
+                and self._candidate_row(db, principal, review, now) is None
+            ):
+                raise ValueError("Approved run is no longer retained")
+            self.append_audit(
+                db,
+                {
+                    "action": "STRATEGY_TRANSITION",
+                    "principal": principal,
+                    "review": raw,
+                    "at": stamp(now),
+                },
+            )
+            self.verify_store(db)
+        return {
+            "applied": True,
+            "review_sha256": digest(raw),
+            "operation_key": review.operation_key,
+        }
 
     def list(self, principal):
         self.authorize(principal, "read")
@@ -604,11 +732,24 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init")
     init.add_argument("--policy", required=True)
-    for name in ["run", "list", "get", "export", "verify", "purge", "backup", "restore"]:
+    for name in [
+        "run",
+        "list",
+        "get",
+        "export",
+        "verify",
+        "purge",
+        "backup",
+        "restore",
+        "strategy_status",
+        "strategy_apply",
+    ]:
         command = sub.add_parser(name)
         command.add_argument("--principal", required=True)
         if name in ["run", "get", "export"]:
             command.add_argument("--operation-key", required=True)
+        if name == "strategy_apply":
+            command.add_argument("--review", required=True)
         if name == "run":
             command.add_argument("--file", required=True)
         if name in ["backup", "restore"]:
@@ -624,6 +765,8 @@ def main():
             workspace = Workspace(args.root)
             if args.command == "run":
                 result = workspace.run(read_json(args.file), args.principal, args.operation_key)
+            elif args.command == "strategy_apply":
+                result = workspace.strategy_apply(args.principal, read_json(args.review))
             elif args.command in ["get", "export"]:
                 result = workspace.get(
                     args.principal, args.operation_key, export=args.command == "export"

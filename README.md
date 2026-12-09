@@ -49,3 +49,7 @@ Causal long/flat moving-average trend/reversion candidates; frozen chronological
 ## Durable private runs
 
 Formal platform component **94**; alias QSP-03. [Workspace guide](docs/WORKSPACE.md) covers private run history, actor-bound idempotency, integrity verification, retention/purge and signed backup/restore. [Current acceptance and remaining work](docs/FINTECH_ACCEPTANCE.md) distinguishes passing local checks from full-product qualification.
+
+## Paper strategy lifecycle
+
+[Review, promote and roll back a paper research candidate](docs/PAPER_LIFECYCLE.md) with a separately pinned signer.
