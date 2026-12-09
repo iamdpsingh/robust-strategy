@@ -262,3 +262,54 @@ def test_overlapping_holdout_rejects_changed_prices_and_split(setup):
     changed["options"]["train_fraction"] = "0.4"
     with pytest.raises(ValueError, match="Holdout already"):
         workspace.run(changed, actor, "changed-split")
+
+
+@pytest.mark.parametrize("target", ["audit.key", "identity.json", "policy.json", "runs.sqlite"])
+def test_open_workspace_rechecks_private_files(setup, tmp_path, target):
+    workspace, raw, actor, _ = setup
+    expected = workspace.run(raw, actor, "one")
+    path = workspace.root / target
+    path.chmod(0o644)
+    with pytest.raises(ValueError):
+        workspace.run(raw, actor, "one")
+    with pytest.raises(ValueError):
+        workspace.backup(actor, tmp_path / "denied")
+    assert not (tmp_path / "denied").exists()
+    path.chmod(0o600)
+    assert workspace.run(raw, actor, "one") == expected
+
+
+def test_stale_handle_cannot_authorize_after_key_change(setup):
+    workspace, raw, actor, _ = setup
+    workspace.run(raw, actor, "one")
+    key = workspace.root / "audit.key"
+    key.write_text("11" * 32)
+    with pytest.raises(ValueError):
+        workspace.list(actor)
+
+
+def test_mutable_lists_cannot_expand_signed_grants(setup, tmp_path):
+    workspace, _, actor, _ = setup
+    policy = copy.deepcopy(workspace.policy_raw)
+    policy["permissions"] = ["run"]
+    limited = Workspace.initialize(tmp_path / "limited", policy, clock=lambda: NOW)
+    limited.policy.permissions.append("read")
+    with pytest.raises(ValueError):
+        limited.list(actor)
+
+
+def test_duplicate_policy_key_fails_even_if_last_value_is_signed(setup):
+    workspace, _, actor, _ = setup
+    path = workspace.root / "policy.json"
+    path.write_text('{"permissions":[],' + path.read_text()[1:])
+    with pytest.raises(ValueError):
+        workspace.list(actor)
+
+
+def test_policy_symlink_denied_after_open(setup, tmp_path):
+    workspace, _, actor, _ = setup
+    policy = workspace.root / "policy.json"
+    moved = policy.rename(tmp_path / "copy")
+    policy.symlink_to(moved)
+    with pytest.raises(ValueError):
+        workspace.list(actor)
